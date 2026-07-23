@@ -1,0 +1,24 @@
+# Secrets / env
+.env
+*.env.local
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+*.log
+npm-debug.log*
+
+# Angular
+frontend/.angular/
+frontend/dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Docker volumes montados localmente
+data/

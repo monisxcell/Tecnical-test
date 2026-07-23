@@ -1,0 +1,82 @@
+<div class="page-head">
+  <h1>{{ isEdit ? 'Editar usuario' : 'Nuevo usuario' }}</h1>
+  <a routerLink="/users" class="btn btn--ghost">Cancelar</a>
+</div>
+
+<div class="card form-card">
+  <app-alert kind="error" [message]="saveError$ | async" />
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label for="email">Correo electrónico</label>
+      <input
+        id="email"
+        type="email"
+        formControlName="email"
+        [class.invalid]="hasError('email', 'required') || hasError('email', 'email')"
+      />
+      @if (isEdit) {
+        <span class="muted" style="font-size: 0.8rem"
+          >El correo lo gestiona el servicio de autenticación y no puede modificarse aquí.</span
+        >
+      }
+      @if (hasError('email', 'required')) {
+        <span class="error">El correo es obligatorio.</span>
+      } @else if (hasError('email', 'email')) {
+        <span class="error">Introduce un correo válido.</span>
+      }
+    </div>
+
+    <div class="field">
+      <label for="name">Nombre</label>
+      <input
+        id="name"
+        type="text"
+        formControlName="name"
+        [class.invalid]="hasError('name', 'required') || hasError('name', 'minlength')"
+      />
+      @if (hasError('name', 'required')) {
+        <span class="error">El nombre es obligatorio.</span>
+      } @else if (hasError('name', 'minlength')) {
+        <span class="error">Mínimo 2 caracteres.</span>
+      } @else if (hasError('name', 'maxlength')) {
+        <span class="error">Máximo 120 caracteres.</span>
+      }
+    </div>
+
+    @if (isEdit) {
+      <div class="field field--check">
+        <label>
+          <input type="checkbox" formControlName="active" />
+          Usuario activo
+        </label>
+      </div>
+    }
+
+    @let saving = (saving$ | async) ?? false;
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary" [disabled]="saving">
+        @if (saving) {
+          <app-spinner [size]="16" />
+        }
+        {{ isEdit ? 'Guardar cambios' : 'Crear usuario' }}
+      </button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .form-card {
+    max-width: 520px;
+  }
+  .field--check label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text);
+    font-weight: 500;
+  }
+  .form-actions {
+    margin-top: 0.5rem;
+  }
+</style>

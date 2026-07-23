@@ -1,0 +1,32 @@
+.login-wrap {
+  min-height: 80vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+}
+
+.btn--block {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.switch {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--muted);
+
+  .link {
+    background: none;
+    border: none;
+    color: var(--brand);
+    cursor: pointer;
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+}

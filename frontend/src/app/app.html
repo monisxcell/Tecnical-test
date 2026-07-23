@@ -1,0 +1,23 @@
+<div class="app-shell">
+  @if (isAuthenticated$ | async) {
+    <header class="topbar">
+      <a class="brand" routerLink="/">Gestión de Usuarios</a>
+      <nav class="nav">
+        @if (isAdmin$ | async) {
+          <a routerLink="/users" routerLinkActive="active">Usuarios</a>
+          <a routerLink="/roles" routerLinkActive="active">Roles</a>
+        } @else {
+          <a [routerLink]="['/users', (currentUserId$ | async)]" routerLinkActive="active"
+            >Mi perfil</a
+          >
+        }
+      </nav>
+      <div class="spacer"></div>
+      <button type="button" class="btn btn--ghost" (click)="logout()">Salir</button>
+    </header>
+  }
+
+  <main class="content">
+    <router-outlet />
+  </main>
+</div>

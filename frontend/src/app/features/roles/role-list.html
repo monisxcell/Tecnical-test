@@ -1,0 +1,56 @@
+<div class="page-head">
+  <h1>Roles</h1>
+</div>
+
+<p class="muted">
+  Catálogo de roles del sistema. Las asignaciones a usuarios se gestionan desde el detalle de cada
+  usuario.
+</p>
+
+<app-alert kind="error" [message]="error$ | async" />
+
+<div class="card">
+  @if (loading$ | async) {
+    <div class="loading-block">
+      @for (row of [1, 2, 3]; track row) {
+        <div class="skeleton" style="height: 20px; margin-bottom: 0.75rem"></div>
+      }
+    </div>
+  } @else {
+    @let roles = (roles$ | async) ?? [];
+    @if (roles.length === 0) {
+      <p class="muted">No hay roles definidos.</p>
+    } @else {
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Descripción</th>
+              <th>Permisos</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (role of roles; track role.id) {
+              <tr>
+                <td><strong>{{ role.name }}</strong></td>
+                <td class="muted">{{ role.description || '—' }}</td>
+                <td>
+                  @for (perm of role.permissions; track perm) {
+                    <span class="badge badge--role">{{ perm }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>
+
+<style>
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

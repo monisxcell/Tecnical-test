@@ -1,0 +1,115 @@
+<div class="page-head">
+  <h1>Usuarios</h1>
+  <a routerLink="/users/new" class="btn btn--primary">+ Nuevo usuario</a>
+</div>
+
+<app-alert kind="success" [message]="message$ | async" />
+<app-alert kind="error" [message]="error$ | async" />
+<app-alert kind="error" [message]="saveError$ | async" />
+
+<div class="card">
+  @if (loading$ | async) {
+    <div class="loading-block">
+      @for (row of [1, 2, 3, 4, 5]; track row) {
+        <div class="skeleton skeleton-row"></div>
+      }
+    </div>
+  } @else {
+    @let users = (users$ | async) ?? [];
+    @if (users.length === 0) {
+      <p class="muted empty">No hay usuarios para mostrar.</p>
+    } @else {
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Correo</th>
+              <th>Estado</th>
+              <th class="actions-col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of users; track user.id) {
+              <tr>
+                <td>{{ user.name }}</td>
+                <td class="muted">{{ user.email }}</td>
+                <td>
+                  <span class="badge" [class.badge--on]="user.active" [class.badge--off]="!user.active">
+                    {{ user.active ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+                <td class="actions-col">
+                  <a [routerLink]="['/users', user.id]" class="btn btn--ghost btn--sm">Ver</a>
+                  <a [routerLink]="['/users', user.id, 'edit']" class="btn btn--ghost btn--sm">Editar</a>
+                  @if (user.active) {
+                    <button
+                      type="button"
+                      class="btn btn--danger btn--sm"
+                      (click)="remove(user.id, user.name)"
+                    >
+                      Desactivar
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @let page = (page$ | async) ?? 1;
+      @let totalPages = (totalPages$ | async) ?? 1;
+      <div class="pager">
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="page <= 1"
+          (click)="changePage(page, -1, totalPages)"
+        >
+          Anterior
+        </button>
+        <span class="muted">Página {{ page }} de {{ totalPages }}</span>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="page >= totalPages"
+          (click)="changePage(page, 1, totalPages)"
+        >
+          Siguiente
+        </button>
+      </div>
+    }
+  }
+</div>
+
+<style>
+  .loading-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .skeleton-row {
+    height: 20px;
+  }
+  .empty {
+    text-align: center;
+    padding: 1.5rem 0;
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  .actions-col {
+    white-space: nowrap;
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+</style>

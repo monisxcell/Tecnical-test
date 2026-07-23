@@ -1,0 +1,69 @@
+<div class="login-wrap">
+  <div class="card login-card">
+    <h1>{{ mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h1>
+    <p class="muted">
+      {{
+        mode() === 'login'
+          ? 'Accede al panel de gestión de usuarios.'
+          : 'Registra tus credenciales para acceder al sistema.'
+      }}
+    </p>
+
+    <app-alert kind="error" [message]="error$ | async" />
+    @if (mode() === 'register') {
+      <app-alert kind="success" [message]="registerMessage$ | async" />
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <div class="field">
+        <label for="email">Correo electrónico</label>
+        <input
+          id="email"
+          type="email"
+          formControlName="email"
+          autocomplete="username"
+          [class.invalid]="hasError('email', 'required') || hasError('email', 'email')"
+        />
+        @if (hasError('email', 'required')) {
+          <span class="error">El correo es obligatorio.</span>
+        } @else if (hasError('email', 'email')) {
+          <span class="error">Introduce un correo válido.</span>
+        }
+      </div>
+
+      <div class="field">
+        <label for="password">Contraseña</label>
+        <input
+          id="password"
+          type="password"
+          formControlName="password"
+          autocomplete="{{ mode() === 'login' ? 'current-password' : 'new-password' }}"
+          [class.invalid]="hasError('password', 'required') || hasError('password', 'minlength')"
+        />
+        @if (hasError('password', 'required')) {
+          <span class="error">La contraseña es obligatoria.</span>
+        } @else if (hasError('password', 'minlength')) {
+          <span class="error">Mínimo 8 caracteres.</span>
+        }
+      </div>
+
+      @let busy = (busy$ | async) ?? [false, false];
+      <button type="submit" class="btn btn--primary btn--block" [disabled]="busy[0] || busy[1]">
+        @if (busy[0] || busy[1]) {
+          <app-spinner [size]="16" />
+        }
+        {{ mode() === 'login' ? 'Entrar' : 'Registrarme' }}
+      </button>
+    </form>
+
+    <div class="switch">
+      @if (mode() === 'login') {
+        <span>¿No tienes cuenta?</span>
+        <button type="button" class="link" (click)="switchMode('register')">Regístrate</button>
+      } @else {
+        <span>¿Ya tienes cuenta?</span>
+        <button type="button" class="link" (click)="switchMode('login')">Inicia sesión</button>
+      }
+    </div>
+  </div>
+</div>

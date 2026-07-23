@@ -1,0 +1,171 @@
+<div class="page-head">
+  <h1>Detalle de usuario</h1>
+  <a routerLink="/users" class="btn btn--ghost">Volver</a>
+</div>
+
+<app-alert kind="error" [message]="error$ | async" />
+
+@if (loading$ | async) {
+  <div class="card">
+    <div class="skeleton" style="width: 40%; height: 22px; margin-bottom: 1rem"></div>
+    <div class="skeleton" style="width: 60%; margin-bottom: 0.6rem"></div>
+    <div class="skeleton" style="width: 30%"></div>
+  </div>
+} @else {
+  @let aggregated = user$ | async;
+  @if (aggregated) {
+    @let profile = aggregated.user;
+    <div class="card">
+      <div class="detail-head">
+        <h2>{{ profile.name }}</h2>
+        <span class="badge" [class.badge--on]="profile.active" [class.badge--off]="!profile.active">
+          {{ profile.active ? 'Activo' : 'Inactivo' }}
+        </span>
+      </div>
+      <dl class="detail-grid">
+        <dt>Correo</dt>
+        <dd>{{ profile.email }}</dd>
+        <dt>ID</dt>
+        <dd class="mono">{{ profile.id }}</dd>
+        <dt>Creado</dt>
+        <dd>{{ profile.createdAt | date: 'medium' }}</dd>
+        <dt>Actualizado</dt>
+        <dd>{{ profile.updatedAt | date: 'medium' }}</dd>
+      </dl>
+      <div class="detail-actions">
+        <a [routerLink]="['/users', profile.id, 'edit']" class="btn btn--primary">Editar perfil</a>
+      </div>
+
+      @if (aggregated.degraded) {
+        <app-alert
+          kind="warning"
+          message="No se pudieron cargar los roles agregados en este momento."
+        />
+      }
+    </div>
+
+    @if (isAdmin$ | async) {
+      <div class="card role-panel">
+        <h2>Roles asignados</h2>
+
+        <app-alert kind="success" [message]="roleMessage$ | async" />
+        <app-alert kind="error" [message]="mutationError$ | async" />
+        <app-alert kind="error" [message]="userRolesError$ | async" />
+
+        @if (userRolesLoading$ | async) {
+          <app-spinner label="Cargando roles..." />
+        } @else {
+          @let roles = (userRoles$ | async) ?? [];
+          @if (roles.length === 0) {
+            <p class="muted">Este usuario no tiene roles asignados.</p>
+          } @else {
+            <div class="role-list">
+              @for (role of roles; track role.id) {
+                <span class="badge badge--role role-chip">
+                  {{ role.name }}
+                  <button
+                    type="button"
+                    class="chip-x"
+                    [disabled]="mutating$ | async"
+                    (click)="revoke(role.id)"
+                    title="Revocar rol"
+                  >
+                    ×
+                  </button>
+                </span>
+              }
+            </div>
+          }
+
+          <div class="assign-row">
+            <select [formControl]="roleToAssign" aria-label="Rol a asignar">
+              <option value="">Selecciona un rol…</option>
+              @for (role of (assignableRoles$ | async) ?? []; track role.id) {
+                <option [value]="role.id">{{ role.name }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              [disabled]="!roleToAssign.value || (mutating$ | async)"
+              (click)="assign()"
+            >
+              @if (mutating$ | async) {
+                <app-spinner [size]="14" />
+              }
+              Asignar
+            </button>
+          </div>
+        }
+      </div>
+    }
+  }
+}
+
+<style>
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 0.5rem 1rem;
+    margin: 0;
+  }
+  .detail-grid dt {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .detail-grid dd {
+    margin: 0;
+  }
+  .mono {
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+  }
+  .detail-actions {
+    margin-top: 1.25rem;
+  }
+  .role-panel {
+    margin-top: 1.25rem;
+  }
+  .role-list {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0.5rem 0 1rem;
+  }
+  .role-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.6rem;
+  }
+  .chip-x {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--brand-dark);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0;
+  }
+  .chip-x:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .assign-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .assign-row select {
+    min-width: 200px;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+</style>

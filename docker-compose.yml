@@ -1,0 +1,233 @@
+# ============================================================
+# Orquestación local del sistema de gestión de usuarios.
+#
+# Este archivo arranca la INFRAESTRUCTURA base. Cada agente de
+# desarrollo añadirá aquí su servicio de aplicación
+# (auth-service, user-service, role-service, audit-service,
+# ai-service, gateway y frontend) bajo la sección `services`.
+# ============================================================
+
+services:
+  # ---------- PostgreSQL: datos transaccionales (Auth/User/Role) ----------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- MongoDB: auditoría de accesos ----------
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- Redis: cache / sesiones ----------
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- RabbitMQ: mensajería asíncrona (eventos) ----------
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    ports:
+      - "5672:5672"    # protocolo AMQP (usado por los servicios)
+      - "15672:15672"  # panel web de administración
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks: [backend]
+
+  # ---------- Qdrant: base de datos vectorial (RAG) ----------
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"  # API REST/gRPC
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks: [backend]
+
+  # ---------- auth-service: OAuth2/OIDC + JWT ----------
+  auth-service:
+    build: ./services/auth-service
+    env_file: .env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      REDIS_HOST: ${REDIS_HOST}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- user-service: perfil y ciclo de vida ----------
+  user-service:
+    build: ./services/user-service
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      auth-service: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- role-service: roles y permisos ----------
+  role-service:
+    build: ./services/role-service
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- audit-service: consume eventos -> MongoDB ----------
+  audit-service:
+    build: ./services/audit-service
+    env_file: .env
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      AUDIT_READER_ROLES: ${AUDIT_READER_ROLES}
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- ai-service: RAG (Claude + Qdrant + embeddings locales) ----------
+  ai-service:
+    build: ./services/ai-service
+    env_file: .env
+    environment:
+      QDRANT_URL: ${QDRANT_URL}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION}
+      QDRANT_API_KEY: ${QDRANT_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL}
+      USER_SERVICE_URL: ${USER_SERVICE_URL}
+      AI_INGEST_ROLES: ${AI_INGEST_ROLES}
+    depends_on:
+      qdrant: { condition: service_started }
+      user-service: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- gateway / BFF: único punto de entrada expuesto ----------
+  gateway:
+    build: ./services/gateway
+    env_file: .env
+    ports:
+      - "8080:3000"   # única puerta expuesta al exterior (junto al front)
+    environment:
+      REDIS_HOST: ${REDIS_HOST}
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+      USER_SERVICE_URL: ${USER_SERVICE_URL}
+      ROLE_SERVICE_URL: ${ROLE_SERVICE_URL}
+      AUDIT_SERVICE_URL: ${AUDIT_SERVICE_URL}
+      AI_SERVICE_URL: ${AI_SERVICE_URL}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+    depends_on:
+      auth-service: { condition: service_started }
+      user-service: { condition: service_started }
+      role-service: { condition: service_started }
+      # El gateway enruta /api/ai/* de forma tolerante (timeout + circuit
+      # breaker); aun así se ordena el arranque tras ai-service.
+      ai-service: { condition: service_started }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ---------- frontend: SPA Angular + NGRX servida por nginx ----------
+  frontend:
+    build: ./frontend
+    ports:
+      - "4200:80"   # SPA expuesta al host; nginx hace proxy de /api al gateway
+    depends_on:
+      gateway: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # ============================================================
+  # SERVICIOS DE APLICACIÓN (los agregan los agentes de desarrollo)
+  # ------------------------------------------------------------
+  # ai-service:      build: ./services/ai-service       ...
+  # ============================================================
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:
+  rabbitmq_data:
+  qdrant_data:
+
+networks:
+  backend:
+    driver: bridge
