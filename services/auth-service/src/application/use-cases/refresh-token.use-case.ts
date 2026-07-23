@@ -8,6 +8,7 @@ import { AuthConfig } from '../ports/auth-config.port';
 import { EventPublisher } from '../ports/event-publisher.port';
 import { LoggerPort } from '../ports/logger.port';
 import { RefreshTokenStore } from '../ports/refresh-token-store.port';
+import { RolesProvider } from '../ports/roles-provider.port';
 import { TokenDenylist } from '../ports/token-denylist.port';
 import { TokenSigner } from '../ports/token-signer.port';
 import { Clock, IdGenerator } from '../ports/support.port';
@@ -36,6 +37,7 @@ export class RefreshTokenUseCase {
     private readonly refreshStore: RefreshTokenStore,
     private readonly denylist: TokenDenylist,
     private readonly events: EventPublisher,
+    private readonly roles: RolesProvider,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly config: AuthConfig,
@@ -66,17 +68,20 @@ export class RefreshTokenUseCase {
       await this.denylist.revoke(claims.jti, remaining);
     }
 
+    // Re-resolve roles on every rotation so a role change is reflected in the
+    // next token without waiting for the refresh token to expire.
+    const roles = await this.resolveRoles(claims.subject);
     const access = this.signer.sign({
       subject: claims.subject,
       email: claims.email,
-      roles: claims.roles,
+      roles,
       type: 'access',
       ttlSeconds: this.config.accessTtlSeconds,
     });
     const refresh = this.signer.sign({
       subject: claims.subject,
       email: claims.email,
-      roles: claims.roles,
+      roles,
       type: 'refresh',
       ttlSeconds: this.config.refreshTtlSeconds,
     });
@@ -94,6 +99,23 @@ export class RefreshTokenUseCase {
       tokenType: 'Bearer',
       expiresIn: access.expiresIn,
     };
+  }
+
+  /**
+   * Resolves the user's roles from role-service for the rotated token. Best
+   * effort: on failure the token is issued with an empty role set (never blocks
+   * the refresh); a warning is logged.
+   */
+  private async resolveRoles(userId: string): Promise<string[]> {
+    try {
+      return await this.roles.getRolesForUser(userId);
+    } catch (err) {
+      this.logger.warn(
+        'Failed to resolve roles from role-service; issuing token with empty roles',
+        { userId, error: (err as Error).message },
+      );
+      return [];
+    }
   }
 
   private remainingTtl(expiresAt: Date): number {

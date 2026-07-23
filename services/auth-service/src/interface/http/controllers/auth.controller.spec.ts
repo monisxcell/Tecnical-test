@@ -21,15 +21,17 @@ describe('AuthController', () => {
 
   afterEach(() => jest.clearAllMocks());
 
-  it('delegates register to the use case and returns a generic result', async () => {
+  it('delegates register to the use case with ip/traceId and returns a generic result', async () => {
     register.execute.mockResolvedValue({ status: 'accepted' });
-    const result = await controller.register({
-      email: 'a@b.com',
-      password: 'secret123',
-    });
+    const result = await controller.register(
+      { email: 'a@b.com', password: 'secret123' },
+      req,
+    );
     expect(register.execute).toHaveBeenCalledWith({
       email: 'a@b.com',
       password: 'secret123',
+      ip: '203.0.113.9',
+      traceId: 'trace-1',
     });
     expect(result).toEqual({ status: 'accepted' });
   });

@@ -22,6 +22,18 @@ export interface TokenRefreshedPayload {
 }
 
 /**
+ * Provisioning event emitted right after a credential is created. Unlike audit
+ * payloads, it carries the address in clear because user-service needs it to
+ * seed the profile (derives the display name from the local part). `userId`
+ * equals the credential id, which is also the JWT `sub`, so both bounded
+ * contexts share the same user identifier.
+ */
+export interface CredentialRegisteredPayload {
+  userId: string;
+  email: string;
+}
+
+/**
  * Factory that stamps the common envelope fields. Kept as a pure helper so use
  * cases can build events deterministically (eventId/occurredAt are injected).
  */

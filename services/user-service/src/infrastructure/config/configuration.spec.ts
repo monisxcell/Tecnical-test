@@ -10,8 +10,16 @@ describe('loadConfig', () => {
     expect(config.jwt.audience).toBe('usersystem');
     expect(config.cache.profileTtlSeconds).toBe(300);
     expect(config.authorization.adminRoles).toEqual(['admin']);
+    expect(config.consumer.prefetch).toBe(10);
     // dev default -> schema auto-sync on
     expect(config.postgres.synchronize).toBe(true);
+  });
+
+  it('reads the provisioning consumer prefetch from env', () => {
+    const config = loadConfig({
+      USER_PROVISIONING_PREFETCH: '25',
+    } as NodeJS.ProcessEnv);
+    expect(config.consumer.prefetch).toBe(25);
   });
 
   it('parses a custom admin-role set from env (case-normalized)', () => {

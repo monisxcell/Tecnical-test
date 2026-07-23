@@ -52,10 +52,12 @@ import {
 } from './infrastructure/security/support.adapters';
 
 import { HealthController } from './interface/http/controllers/health.controller';
+import { InternalUserRolesController } from './interface/http/controllers/internal-user-roles.controller';
 import { RoleController } from './interface/http/controllers/role.controller';
 import { UserRolesController } from './interface/http/controllers/user-roles.controller';
 import { DomainExceptionFilter } from './interface/http/filters/domain-exception.filter';
 import { AdminGuard } from './interface/http/guards/admin.guard';
+import { InternalApiKeyGuard } from './interface/http/guards/internal-api-key.guard';
 import { JwtAuthGuard } from './interface/http/guards/jwt-auth.guard';
 
 const config = loadConfig();
@@ -104,7 +106,12 @@ const config = loadConfig();
     TypeOrmModule.forFeature([RoleOrmEntity, UserRoleAssignmentOrmEntity]),
     TerminusModule,
   ],
-  controllers: [RoleController, UserRolesController, HealthController],
+  controllers: [
+    RoleController,
+    UserRolesController,
+    InternalUserRolesController,
+    HealthController,
+  ],
   providers: [
     // Configuration
     { provide: APP_CONFIG, useValue: config },
@@ -268,6 +275,7 @@ const config = loadConfig();
     // Guards / filters
     JwtAuthGuard,
     AdminGuard,
+    InternalApiKeyGuard,
     { provide: APP_FILTER, useClass: DomainExceptionFilter },
   ],
 })

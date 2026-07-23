@@ -10,7 +10,16 @@ describe('loadConfig', () => {
     expect(config.jwt.audience).toBe('usersystem');
     expect(config.authorization.adminRoles).toEqual(['admin']);
     expect(config.cache.userRolesTtlSeconds).toBe(120);
+    // Fail-closed default: no shared secret configured.
+    expect(config.internal.apiKey).toBe('');
     expect(config.postgres.synchronize).toBe(true);
+  });
+
+  it('reads the internal API key from env', () => {
+    const config = loadConfig({
+      INTERNAL_API_KEY: 'shared-secret',
+    } as NodeJS.ProcessEnv);
+    expect(config.internal.apiKey).toBe('shared-secret');
   });
 
   it('disables schema auto-sync in production', () => {

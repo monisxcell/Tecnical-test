@@ -91,6 +91,9 @@ services:
       REDIS_HOST: ${REDIS_HOST}
       RABBITMQ_URL: ${RABBITMQ_URL}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+      # Resolves the user's roles for the JWT claim (service-to-service REST).
+      ROLE_SERVICE_URL: ${ROLE_SERVICE_URL}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -121,6 +124,9 @@ services:
   role-service:
     build: ./services/role-service
     env_file: .env
+    environment:
+      # Shared secret protecting GET /internal/users/:userId/roles (auth-service).
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

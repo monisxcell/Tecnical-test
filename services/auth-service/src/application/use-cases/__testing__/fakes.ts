@@ -7,6 +7,7 @@ import { EventPublisher } from '../../ports/event-publisher.port';
 import { LoggerPort } from '../../ports/logger.port';
 import { PasswordHasher } from '../../ports/password-hasher.port';
 import { RefreshTokenStore } from '../../ports/refresh-token-store.port';
+import { RolesProvider } from '../../ports/roles-provider.port';
 import { TokenDenylist } from '../../ports/token-denylist.port';
 import {
   SignedToken,
@@ -161,6 +162,21 @@ export class RecordingEventPublisher implements EventPublisher {
 
   keys(): string[] {
     return this.published.map((p) => p.routingKey);
+  }
+}
+
+/** Roles provider fake: returns a preset role set or throws to exercise fallback. */
+export class FakeRolesProvider implements RolesProvider {
+  public roles: string[] = [];
+  public shouldThrow = false;
+  public calls: string[] = [];
+
+  async getRolesForUser(userId: string): Promise<string[]> {
+    this.calls.push(userId);
+    if (this.shouldThrow) {
+      throw new Error('role-service unreachable');
+    }
+    return this.roles;
   }
 }
 

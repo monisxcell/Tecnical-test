@@ -25,6 +25,9 @@ export const AuthRoutingKeys = {
   LoginSucceeded: 'auth.login.succeeded',
   LoginFailed: 'auth.login.failed',
   TokenRefreshed: 'auth.token.refreshed',
+  // Integration event: a credential was created. user-service consumes it to
+  // provision the matching profile (same id as the JWT `sub`).
+  CredentialRegistered: 'auth.credential.registered',
 } as const;
 
 export type AuthRoutingKey =

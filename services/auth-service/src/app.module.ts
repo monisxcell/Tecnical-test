@@ -14,6 +14,7 @@ import { EventPublisher } from './application/ports/event-publisher.port';
 import { LoggerPort } from './application/ports/logger.port';
 import { PasswordHasher } from './application/ports/password-hasher.port';
 import { RefreshTokenStore } from './application/ports/refresh-token-store.port';
+import { RolesProvider } from './application/ports/roles-provider.port';
 import { TokenDenylist } from './application/ports/token-denylist.port';
 import { TokenSigner } from './application/ports/token-signer.port';
 import { Clock, IdGenerator } from './application/ports/support.port';
@@ -26,6 +27,7 @@ import {
   LOGGER,
   PASSWORD_HASHER,
   REFRESH_TOKEN_STORE,
+  ROLES_PROVIDER,
   TOKEN_DENYLIST,
   TOKEN_SIGNER,
 } from './application/ports/tokens';
@@ -41,6 +43,7 @@ import { redisProvider } from './infrastructure/cache/redis.provider';
 import { APP_CONFIG, AppConfig, loadConfig } from './infrastructure/config/configuration';
 import { RedisHealthIndicator } from './infrastructure/health/redis.health-indicator';
 import { NestLoggerAdapter } from './infrastructure/logging/nest-logger.adapter';
+import { HttpRolesProvider } from './infrastructure/http/http-roles-provider';
 import { RabbitMqEventPublisher } from './infrastructure/messaging/rabbitmq-event-publisher';
 import { CredentialOrmEntity } from './infrastructure/persistence/credential.orm-entity';
 import { TypeOrmCredentialRepository } from './infrastructure/persistence/typeorm-credential.repository';
@@ -127,11 +130,19 @@ const config = loadConfig();
       useFactory: (
         credentials: CredentialRepository,
         hasher: PasswordHasher,
+        events: EventPublisher,
         ids: IdGenerator,
         clock: Clock,
         logger: LoggerPort,
-      ) => new RegisterUseCase(credentials, hasher, ids, clock, logger),
-      inject: [CREDENTIAL_REPOSITORY, PASSWORD_HASHER, ID_GENERATOR, CLOCK, LOGGER],
+      ) => new RegisterUseCase(credentials, hasher, events, ids, clock, logger),
+      inject: [
+        CREDENTIAL_REPOSITORY,
+        PASSWORD_HASHER,
+        EVENT_PUBLISHER,
+        ID_GENERATOR,
+        CLOCK,
+        LOGGER,
+      ],
     },
     {
       provide: LoginUseCase,
@@ -141,6 +152,7 @@ const config = loadConfig();
         signer: TokenSigner,
         refreshStore: RefreshTokenStore,
         events: EventPublisher,
+        roles: RolesProvider,
         ids: IdGenerator,
         clock: Clock,
         cfg: AuthConfig,
@@ -152,6 +164,7 @@ const config = loadConfig();
           signer,
           refreshStore,
           events,
+          roles,
           ids,
           clock,
           cfg,
@@ -163,6 +176,7 @@ const config = loadConfig();
         TOKEN_SIGNER,
         REFRESH_TOKEN_STORE,
         EVENT_PUBLISHER,
+        ROLES_PROVIDER,
         ID_GENERATOR,
         CLOCK,
         AUTH_CONFIG,
@@ -176,6 +190,7 @@ const config = loadConfig();
         refreshStore: RefreshTokenStore,
         denylist: TokenDenylist,
         events: EventPublisher,
+        roles: RolesProvider,
         ids: IdGenerator,
         clock: Clock,
         cfg: AuthConfig,
@@ -186,6 +201,7 @@ const config = loadConfig();
           refreshStore,
           denylist,
           events,
+          roles,
           ids,
           clock,
           cfg,
@@ -196,6 +212,7 @@ const config = loadConfig();
         REFRESH_TOKEN_STORE,
         TOKEN_DENYLIST,
         EVENT_PUBLISHER,
+        ROLES_PROVIDER,
         ID_GENERATOR,
         CLOCK,
         AUTH_CONFIG,
@@ -225,6 +242,13 @@ const config = loadConfig();
     { provide: TOKEN_DENYLIST, useClass: RedisTokenDenylist },
     { provide: REFRESH_TOKEN_STORE, useClass: RedisRefreshTokenStore },
     { provide: EVENT_PUBLISHER, useClass: RabbitMqEventPublisher },
+    {
+      // Constructed via factory so the default (global fetch) fetch impl is used
+      // instead of Nest trying to resolve the optional second constructor arg.
+      provide: ROLES_PROVIDER,
+      useFactory: (cfg: AppConfig) => new HttpRolesProvider(cfg),
+      inject: [APP_CONFIG],
+    },
     { provide: ID_GENERATOR, useClass: UuidGenerator },
     { provide: CLOCK, useClass: SystemClock },
     { provide: LOGGER, useClass: NestLoggerAdapter },

@@ -53,6 +53,36 @@ docker compose down            # conserva los datos
 docker compose down -v         # elimina también los volúmenes (reset total)
 ```
 
+### Seed de administrador (demo)
+
+Tras levantar el sistema, crea un usuario administrador listo para la demo con el
+script idempotente (puede ejecutarse varias veces sin efectos duplicados):
+
+```bash
+./scripts/seed-admin.sh
+```
+
+Qué hace:
+
+1. Registra al admin vía el gateway (`POST /api/auth/register`). auth-service
+   responde `202 Accepted` tanto si es nuevo como si ya existía (anti-enumeración),
+   así que reejecutarlo es seguro.
+2. Resuelve el `userId` del admin (es el `sub` del JWT). El perfil se crea solo,
+   de forma asíncrona, por el consumidor de `user-service` (evento
+   `auth.credential.registered`).
+3. Bootstrapea el rol `admin`: garantiza que exista y que esté asignado al
+   `userId`. Como asignar roles por API es admin-only (problema del primer admin),
+   **solo para este bootstrap** se inserta directamente en el esquema `role` de
+   Postgres (`role.roles` y `role.user_role_assignments`), de forma idempotente.
+
+Credenciales y destino configurables por `.env` (defaults): `ADMIN_EMAIL=admin@example.com`,
+`ADMIN_PASSWORD=Admin123!`, `ADMIN_ROLE=admin`, `GATEWAY_URL=http://localhost:8080`.
+
+Después del seed, al hacer login el admin el JWT incluye `roles: ["admin"]`.
+auth-service resuelve los roles desde role-service en el momento de emitir el
+token, por lo que **un cambio de rol se refleja en el siguiente login/refresh**
+(el JWT es stateless).
+
 ### Puertos expuestos
 
 | URL | Servicio |

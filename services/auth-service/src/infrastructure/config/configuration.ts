@@ -31,6 +31,11 @@ export interface AppConfig {
     ttlSeconds: number;
     limit: number;
   };
+  roleService: {
+    url: string;
+    internalApiKey: string;
+    timeoutMs: number;
+  };
 }
 
 function parseDurationToSeconds(raw: string | undefined, fallback: number): number {
@@ -63,8 +68,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       user: env.POSTGRES_USER ?? 'app',
       password: env.POSTGRES_PASSWORD ?? '',
       database: env.POSTGRES_DB ?? 'usersystem',
-      // Auto-sync schema for local dev only; production uses migrations.
-      synchronize: nodeEnv !== 'production',
+      // Auto-sync schema (creates schema + tables) for local dev. Opt-in via
+      // DB_SYNCHRONIZE for the dockerized demo; production otherwise uses migrations.
+      synchronize: env.DB_SYNCHRONIZE === 'true' || nodeEnv !== 'production',
     },
     redis: {
       host: env.REDIS_HOST ?? 'localhost',
@@ -85,6 +91,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throttle: {
       ttlSeconds: num(env.LOGIN_THROTTLE_TTL, 60),
       limit: num(env.LOGIN_THROTTLE_LIMIT, 5),
+    },
+    roleService: {
+      // Internal service-to-service endpoint used to resolve a user's roles for
+      // the JWT `roles` claim. Kept off the critical path (short timeout).
+      url: env.ROLE_SERVICE_URL ?? 'http://role-service:3000',
+      internalApiKey: env.INTERNAL_API_KEY ?? '',
+      timeoutMs: num(env.ROLE_SERVICE_TIMEOUT_MS, 2000),
     },
   };
 }

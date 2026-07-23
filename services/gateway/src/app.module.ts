@@ -23,6 +23,8 @@ import { AggregateUserUseCase } from './application/use-cases/aggregate-user.use
 import { ProxyRequestUseCase } from './application/use-cases/proxy-request.use-case';
 import { VerifyAccessTokenUseCase } from './application/use-cases/verify-access-token.use-case';
 
+import { CoreModule } from './core.module';
+
 import {
   APP_CONFIG,
   AppConfig,
@@ -33,7 +35,7 @@ import { FetchHttpClient } from './infrastructure/http/fetch-http-client';
 import { OpossumCircuitBreakerRegistry } from './infrastructure/http/opossum-circuit-breaker';
 import { NestLoggerAdapter } from './infrastructure/logging/nest-logger.adapter';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage';
-import { REDIS_CLIENT, redisProvider } from './infrastructure/redis/redis.provider';
+import { REDIS_CLIENT } from './infrastructure/redis/redis.provider';
 import { JwtTokenVerifier } from './infrastructure/security/jwt-token-verifier';
 
 import { BffController } from './interface/http/controllers/bff.controller';
@@ -55,6 +57,7 @@ function pathIsNotUnder(context: ExecutionContext, prefix: string): boolean {
 
 @Module({
   imports: [
+    CoreModule,
     ConfigModule.forRoot({ isGlobal: true }),
     LoggerModule.forRoot({
       pinoHttp: {
@@ -119,8 +122,8 @@ function pathIsNotUnder(context: ExecutionContext, prefix: string): boolean {
     ProxyController,
   ],
   providers: [
-    // Configuration
-    { provide: APP_CONFIG, useValue: config },
+    // APP_CONFIG and REDIS_CLIENT are provided globally by CoreModule so they
+    // can also be injected by the async ThrottlerModule options factory above.
 
     // Use cases: framework-free classes wired via factories so the application
     // layer stays fully decoupled from NestJS (architecture doc 4.2).
@@ -196,7 +199,6 @@ function pathIsNotUnder(context: ExecutionContext, prefix: string): boolean {
     },
 
     // Infrastructure providers
-    redisProvider,
     RedisHealthIndicator,
 
     // Guards (order: rate limit first, then edge auth) and centralized errors.

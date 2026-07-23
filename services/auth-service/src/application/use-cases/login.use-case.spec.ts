@@ -7,6 +7,7 @@ import { LoginUseCase } from './login.use-case';
 import {
   FakeLogger,
   FakePasswordHasher,
+  FakeRolesProvider,
   FakeTokenSigner,
   FixedClock,
   InMemoryCredentialRepository,
@@ -14,6 +15,11 @@ import {
   RecordingEventPublisher,
   SequentialIdGenerator,
 } from './__testing__/fakes';
+
+/** Decodes the opaque test token to read its claims (roles). */
+function decode(token: string): { roles: string[]; subject: string } {
+  return JSON.parse(Buffer.from(token, 'base64').toString('utf8'));
+}
 
 describe('LoginUseCase', () => {
   const config: AuthConfig = {
@@ -25,6 +31,8 @@ describe('LoginUseCase', () => {
   let signer: FakeTokenSigner;
   let refreshStore: InMemoryRefreshStore;
   let events: RecordingEventPublisher;
+  let roles: FakeRolesProvider;
+  let logger: FakeLogger;
   let clock: FixedClock;
   let useCase: LoginUseCase;
 
@@ -35,16 +43,19 @@ describe('LoginUseCase', () => {
     signer = new FakeTokenSigner(() => clock.now());
     refreshStore = new InMemoryRefreshStore();
     events = new RecordingEventPublisher();
+    roles = new FakeRolesProvider();
+    logger = new FakeLogger();
     useCase = new LoginUseCase(
       repo,
       hasher,
       signer,
       refreshStore,
       events,
+      roles,
       new SequentialIdGenerator(),
       clock,
       config,
-      new FakeLogger(),
+      logger,
     );
 
     await repo.save(
@@ -71,6 +82,34 @@ describe('LoginUseCase', () => {
     expect(pair.refreshToken).toBeDefined();
     // refresh jti persisted
     expect(refreshStore.items.size).toBe(1);
+  });
+
+  it('embeds the roles resolved from role-service into the issued tokens', async () => {
+    roles.roles = ['admin', 'editor'];
+    const pair = await useCase.execute({
+      email: 'user@acme.com',
+      password: 'secret123',
+      ip: null,
+      traceId: null,
+    });
+
+    expect(roles.calls).toEqual(['user-1']);
+    expect(decode(pair.accessToken).roles).toEqual(['admin', 'editor']);
+    expect(decode(pair.refreshToken).roles).toEqual(['admin', 'editor']);
+  });
+
+  it('falls back to empty roles and warns when role-service is unreachable', async () => {
+    roles.shouldThrow = true;
+    const pair = await useCase.execute({
+      email: 'user@acme.com',
+      password: 'secret123',
+      ip: null,
+      traceId: null,
+    });
+
+    // Login is never blocked by the authorization service being down.
+    expect(decode(pair.accessToken).roles).toEqual([]);
+    expect(logger.warns.length).toBe(1);
   });
 
   it('emits auth.login.succeeded with masked email and no secrets', async () => {

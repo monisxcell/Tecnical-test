@@ -4,6 +4,7 @@ import { AuthConfig } from '../ports/auth-config.port';
 import { RefreshTokenUseCase } from './refresh-token.use-case';
 import {
   FakeLogger,
+  FakeRolesProvider,
   FakeTokenSigner,
   FixedClock,
   InMemoryDenylist,
@@ -11,6 +12,11 @@ import {
   RecordingEventPublisher,
   SequentialIdGenerator,
 } from './__testing__/fakes';
+
+/** Decodes the opaque test token to read its claims (roles). */
+function decode(token: string): { roles: string[]; subject: string } {
+  return JSON.parse(Buffer.from(token, 'base64').toString('utf8'));
+}
 
 describe('RefreshTokenUseCase', () => {
   const config: AuthConfig = {
@@ -21,6 +27,8 @@ describe('RefreshTokenUseCase', () => {
   let refreshStore: InMemoryRefreshStore;
   let denylist: InMemoryDenylist;
   let events: RecordingEventPublisher;
+  let roles: FakeRolesProvider;
+  let logger: FakeLogger;
   let clock: FixedClock;
   let useCase: RefreshTokenUseCase;
 
@@ -42,15 +50,18 @@ describe('RefreshTokenUseCase', () => {
     refreshStore = new InMemoryRefreshStore();
     denylist = new InMemoryDenylist();
     events = new RecordingEventPublisher();
+    roles = new FakeRolesProvider();
+    logger = new FakeLogger();
     useCase = new RefreshTokenUseCase(
       signer,
       refreshStore,
       denylist,
       events,
+      roles,
       new SequentialIdGenerator(),
       clock,
       config,
-      new FakeLogger(),
+      logger,
     );
   });
 
@@ -71,6 +82,35 @@ describe('RefreshTokenUseCase', () => {
     // a new refresh jti is now valid
     expect(refreshStore.items.size).toBe(1);
     expect(events.keys()).toContain(AuthRoutingKeys.TokenRefreshed);
+  });
+
+  it('re-resolves roles from role-service so a role change is reflected on refresh', async () => {
+    await refreshStore.save('jti-seed', 'user-1', 604800);
+    // The old token carried ['reader']; role-service now reports fresh roles.
+    roles.roles = ['admin'];
+
+    const pair = await useCase.execute({
+      refreshToken: makeRefreshToken('jti-seed'),
+      ip: null,
+      traceId: null,
+    });
+
+    expect(roles.calls).toEqual(['user-1']);
+    expect(decode(pair.accessToken).roles).toEqual(['admin']);
+  });
+
+  it('falls back to empty roles and warns when role-service is unreachable', async () => {
+    await refreshStore.save('jti-seed', 'user-1', 604800);
+    roles.shouldThrow = true;
+
+    const pair = await useCase.execute({
+      refreshToken: makeRefreshToken('jti-seed'),
+      ip: null,
+      traceId: null,
+    });
+
+    expect(decode(pair.accessToken).roles).toEqual([]);
+    expect(logger.warns.length).toBe(1);
   });
 
   it('detects reuse of an already-rotated token and revokes the whole family', async () => {

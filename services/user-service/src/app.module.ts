@@ -25,6 +25,7 @@ import {
 } from './application/ports/tokens';
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case';
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
+import { ProvisionUserUseCase } from './application/use-cases/provision-user.use-case';
 import { GetUserUseCase } from './application/use-cases/get-user.use-case';
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case';
 import { UpdateUserUseCase } from './application/use-cases/update-user.use-case';
@@ -36,6 +37,7 @@ import { APP_CONFIG, AppConfig, loadConfig } from './infrastructure/config/confi
 import { RedisHealthIndicator } from './infrastructure/health/redis.health-indicator';
 import { NestLoggerAdapter } from './infrastructure/logging/nest-logger.adapter';
 import { RabbitMqEventPublisher } from './infrastructure/messaging/rabbitmq-event-publisher';
+import { RabbitMqProvisioningConsumer } from './infrastructure/messaging/rabbitmq-provisioning-consumer';
 import { TypeOrmUserRepository } from './infrastructure/persistence/typeorm-user.repository';
 import { UserOrmEntity } from './infrastructure/persistence/user.orm-entity';
 import { JwtTokenVerifier } from './infrastructure/security/jwt-token-verifier';
@@ -160,6 +162,14 @@ const config = loadConfig();
         new VerifyAccessTokenUseCase(verifier),
       inject: [TOKEN_VERIFIER],
     },
+    {
+      // Provisioning use case: reacts to auth.credential.registered by creating
+      // the profile via CreateUserUseCase (idempotent). Framework-free.
+      provide: ProvisionUserUseCase,
+      useFactory: (createUser: CreateUserUseCase, logger: LoggerPort) =>
+        new ProvisionUserUseCase(createUser, logger),
+      inject: [CreateUserUseCase, LOGGER],
+    },
 
     // Adapters bound to application ports (dependency inversion)
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
@@ -184,6 +194,8 @@ const config = loadConfig();
     // Infrastructure providers
     redisProvider,
     RedisHealthIndicator,
+    // RabbitMQ consumer that provisions profiles from auth.credential.registered.
+    RabbitMqProvisioningConsumer,
 
     // Guards / filters
     JwtAuthGuard,

@@ -117,6 +117,22 @@ for non-repudiation; the affected profile id stays in the `payload`. Event
 publication is best-effort and off the critical path: if the broker is
 unavailable the write still succeeds and the failure is logged.
 
+## Events consumed: profile provisioning
+
+The service binds a durable queue **`user.provisioning`** to the routing key
+**`auth.credential.registered`** on the `domain.events` exchange (with
+`user.provisioning.dlx` → `user.provisioning.dlq` for dead letters). On each
+event it provisions the profile via the existing `CreateUser` use case with
+`{ id: userId, email, name: <email local-part> }`, so `user.registered` still
+fires downstream (correct event chain).
+
+Delivery is **at-least-once**, so the consumer is **idempotent**: a profile that
+already exists is acked without duplicating. Malformed/poison messages (bad JSON,
+missing fields, invalid email) are dead-lettered; unexpected transient failures
+are nacked with requeue for redelivery. The AMQP wiring lives in
+`infrastructure/messaging/rabbitmq-provisioning-consumer.ts`; the decision logic
+is the framework-free `application/use-cases/provision-user.use-case.ts`.
+
 ## Relationship with auth-service
 
 Credentials (email + password) are owned by **auth-service**; this service owns
@@ -163,6 +179,7 @@ Read from environment (no secrets hardcoded). Consumed keys:
 | `USER_CACHE_TTL` | `300` | Profile cache TTL (seconds) |
 | `USER_ADMIN_ROLES` | `admin` | Comma-separated roles allowed to manage any profile |
 | `USER_THROTTLE_TTL` / `USER_THROTTLE_LIMIT` | `60` / `20` | Rate limit (applies to all routes, reads and mutations) |
+| `USER_PROVISIONING_PREFETCH` | `10` | Unacked window of the provisioning consumer (competing consumers) |
 
 ## Running
 

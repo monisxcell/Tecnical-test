@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
 import { json } from 'express';
@@ -19,8 +19,18 @@ async function bootstrap(): Promise<void> {
   // Limit request body size (OWASP: guard against oversized payloads).
   app.use(json({ limit: '16kb' }));
 
-  // Business routes under /api; /health stays at root for the compose probe.
-  app.setGlobalPrefix('api', { exclude: ['health'] });
+  // Business routes under /api; /health stays at root for the compose probe and
+  // the service-to-service /internal endpoints keep their own prefix (called
+  // directly by auth-service, never through the gateway).
+  app.setGlobalPrefix('api', {
+    exclude: [
+      'health',
+      {
+        path: 'internal/users/:userId/roles',
+        method: RequestMethod.GET,
+      },
+    ],
+  });
 
   // Strict input validation: strip unknown props, reject extras, coerce types.
   app.useGlobalPipes(

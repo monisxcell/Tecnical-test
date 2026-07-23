@@ -89,9 +89,25 @@ Topic exchange `domain.events`, envelope per architecture doc section 3.2
 | `auth.login.succeeded`   | Successful login               |
 | `auth.login.failed`      | Invalid credentials (`unknown_email` / `bad_password`) |
 | `auth.token.refreshed`   | Refresh-token rotation         |
+| `auth.credential.registered` | Credentials created; provisions the profile in user-service. Payload `{ userId, email }` where `userId` equals the JWT `sub`. |
 
 Event publication is best-effort and off the critical path: if the broker is
 unavailable the authentication result is still returned.
+
+> `auth.credential.registered` is an integration/provisioning event: unlike the
+> audit payloads it carries the email in clear because user-service needs it to
+> seed the profile (display name derived from the local part). It is only emitted
+> on a genuine registration (never on the duplicate path).
+
+## Roles in the JWT
+
+After validating credentials, login and refresh resolve the user's roles from
+role-service via its internal endpoint (`GET /internal/users/:userId/roles`,
+authenticated with `INTERNAL_API_KEY`) and embed the role names in the `roles`
+claim. The call has a short timeout (`ROLE_SERVICE_TIMEOUT_MS`); if role-service
+is unreachable the token is still issued with `roles: []` and a warning is
+logged (authentication is never blocked). Because roles are resolved at issuance
+time, a role change is reflected on the **next login/refresh** (stateless JWT).
 
 ## JWT: HS256 (dev) → RS256/JWKS (target) decision
 
@@ -134,6 +150,9 @@ Read from environment (no secrets hardcoded). Consumed keys:
 | `JWT_ALG` | `HS256` | `HS256` or `RS256` (optional) |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | `auth-service` / `usersystem` | Token claims (optional) |
 | `LOGIN_THROTTLE_TTL` / `LOGIN_THROTTLE_LIMIT` | `60` / `5` | Rate limit (optional) |
+| `ROLE_SERVICE_URL` | `http://role-service:3000` | Base URL used to resolve roles for the JWT |
+| `INTERNAL_API_KEY` | — | Shared secret sent as `x-internal-api-key` to role-service |
+| `ROLE_SERVICE_TIMEOUT_MS` | `2000` | Timeout for the role-resolution call (fallback: empty roles) |
 
 ## Running
 

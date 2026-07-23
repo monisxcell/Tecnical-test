@@ -49,4 +49,24 @@ describe('loadConfig', () => {
     expect(config.redis.host).toBe('redis');
     expect(config.rabbitmqUrl).toBe('amqp://x');
   });
+
+  it('defaults role-service resolution settings', () => {
+    const config = loadConfig({} as NodeJS.ProcessEnv);
+    expect(config.roleService.url).toBe('http://role-service:3000');
+    expect(config.roleService.internalApiKey).toBe('');
+    expect(config.roleService.timeoutMs).toBe(2000);
+  });
+
+  it('reads role-service resolution settings from env', () => {
+    const config = loadConfig({
+      ROLE_SERVICE_URL: 'http://role:3000',
+      INTERNAL_API_KEY: 'shared-secret',
+      ROLE_SERVICE_TIMEOUT_MS: '1500',
+    } as NodeJS.ProcessEnv);
+    expect(config.roleService).toEqual({
+      url: 'http://role:3000',
+      internalApiKey: 'shared-secret',
+      timeoutMs: 1500,
+    });
+  });
 });

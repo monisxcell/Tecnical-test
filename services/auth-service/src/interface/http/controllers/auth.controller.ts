@@ -37,10 +37,12 @@ export class AuthController {
   @Post('register')
   @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
-  async register(@Body() dto: RegisterRequestDto) {
+  async register(@Body() dto: RegisterRequestDto, @Req() req: Request) {
     return this.registerUseCase.execute({
       email: dto.email,
       password: dto.password,
+      ip: clientIpOf(req),
+      traceId: traceIdOf(req),
     });
   }
 

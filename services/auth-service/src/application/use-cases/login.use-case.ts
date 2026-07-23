@@ -13,6 +13,7 @@ import { EventPublisher } from '../ports/event-publisher.port';
 import { LoggerPort } from '../ports/logger.port';
 import { PasswordHasher } from '../ports/password-hasher.port';
 import { RefreshTokenStore } from '../ports/refresh-token-store.port';
+import { RolesProvider } from '../ports/roles-provider.port';
 import { TokenSigner } from '../ports/token-signer.port';
 import { Clock, IdGenerator } from '../ports/support.port';
 import { TokenPair } from './token-pair';
@@ -36,6 +37,7 @@ export class LoginUseCase {
     private readonly signer: TokenSigner,
     private readonly refreshStore: RefreshTokenStore,
     private readonly events: EventPublisher,
+    private readonly roles: RolesProvider,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly config: AuthConfig,
@@ -63,7 +65,8 @@ export class LoginUseCase {
       throw new InvalidCredentialsError();
     }
 
-    const pair = this.issueTokens(credential);
+    const roles = await this.resolveRoles(credential.id);
+    const pair = this.issueTokens(credential, roles);
     await this.refreshStore.save(
       pair.refreshJti,
       credential.id,
@@ -75,21 +78,41 @@ export class LoginUseCase {
     return pair.tokens;
   }
 
-  private issueTokens(credential: Credential): {
+  /**
+   * Resolves the user's roles from role-service for the `roles` claim. Best
+   * effort: if role-service is unreachable/slow the token is still issued with
+   * an empty role set (never blocks authentication); a warning is logged.
+   */
+  private async resolveRoles(userId: string): Promise<string[]> {
+    try {
+      return await this.roles.getRolesForUser(userId);
+    } catch (err) {
+      this.logger.warn(
+        'Failed to resolve roles from role-service; issuing token with empty roles',
+        { userId, error: (err as Error).message },
+      );
+      return [];
+    }
+  }
+
+  private issueTokens(
+    credential: Credential,
+    roles: string[],
+  ): {
     tokens: TokenPair;
     refreshJti: string;
   } {
     const access = this.signer.sign({
       subject: credential.id,
       email: credential.email.toString(),
-      roles: [],
+      roles,
       type: 'access',
       ttlSeconds: this.config.accessTtlSeconds,
     });
     const refresh = this.signer.sign({
       subject: credential.id,
       email: credential.email.toString(),
-      roles: [],
+      roles,
       type: 'refresh',
       ttlSeconds: this.config.refreshTtlSeconds,
     });

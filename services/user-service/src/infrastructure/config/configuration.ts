@@ -36,6 +36,9 @@ export interface AppConfig {
     ttlSeconds: number;
     limit: number;
   };
+  consumer: {
+    prefetch: number;
+  };
 }
 
 function num(raw: string | undefined, fallback: number): number {
@@ -65,8 +68,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       user: env.POSTGRES_USER ?? 'app',
       password: env.POSTGRES_PASSWORD ?? '',
       database: env.POSTGRES_DB ?? 'usersystem',
-      // Auto-sync schema for local dev only; production uses migrations.
-      synchronize: nodeEnv !== 'production',
+      // Auto-sync schema (creates schema + tables) for local dev. Opt-in via
+      // DB_SYNCHRONIZE for the dockerized demo; production otherwise uses migrations.
+      synchronize: env.DB_SYNCHRONIZE === 'true' || nodeEnv !== 'production',
     },
     redis: {
       host: env.REDIS_HOST ?? 'localhost',
@@ -91,6 +95,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throttle: {
       ttlSeconds: num(env.USER_THROTTLE_TTL, 60),
       limit: num(env.USER_THROTTLE_LIMIT, 20),
+    },
+    consumer: {
+      // Bounded unacked window for the profile-provisioning consumer
+      // (competing consumers, architecture doc 5.5).
+      prefetch: num(env.USER_PROVISIONING_PREFETCH, 10),
     },
   };
 }

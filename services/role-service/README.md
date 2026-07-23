@@ -72,7 +72,24 @@ additionally require an administrative role (`AdminGuard`, configurable via
 | GET    | `/api/users/:userId/roles` | Bearer + admin | List the roles assigned to a user (cache-aside). |
 | POST   | `/api/users/:userId/roles/:roleId` | Bearer + admin, rate-limited | Assign a role to a user. `201`. |
 | DELETE | `/api/users/:userId/roles/:roleId` | Bearer + admin, rate-limited | Revoke a role from a user. |
+| GET    | `/internal/users/:userId/roles` | `x-internal-api-key` (service-to-service) | Returns the user's role **names** `{ userId, roles: string[] }`. Not under `/api`, never routed through the gateway. |
 | GET    | `/health` | public | Liveness/readiness (`@nestjs/terminus`, pings Postgres and Redis). |
+
+### Internal service-to-service endpoint
+
+`GET /internal/users/:userId/roles` exists so **auth-service** can resolve a
+user's roles while issuing a JWT — before any admin exists, which the admin-only
+`GET /api/users/:userId/roles` cannot serve (first-admin problem). It is
+protected by the `InternalApiKeyGuard`:
+
+- shared secret `INTERNAL_API_KEY`, presented in the `x-internal-api-key` header;
+- compared in **constant time** (`crypto.timingSafeEqual`);
+- **fail-closed**: if `INTERNAL_API_KEY` is unset the endpoint rejects every
+  request (feature disabled), and any length/value mismatch returns `401`.
+
+It reuses the cache-aside `ListUserRoles` read path and returns only the role
+names. It is deliberately kept off the `/api` global prefix so it is not exposed
+through the gateway.
 
 Input is validated with `class-validator` DTOs (whitelist +
 `forbidNonWhitelisted`), the JSON body is capped at 16 KB, path ids must be
@@ -170,6 +187,7 @@ Read from environment (no secrets hardcoded). Consumed keys:
 | `ROLE_ADMIN_ROLES` | `admin` | Comma-separated roles allowed to manage roles |
 | `ROLE_CACHE_TTL` | `120` | User-roles cache TTL (seconds) |
 | `ROLE_THROTTLE_TTL` / `ROLE_THROTTLE_LIMIT` | `60` / `20` | Mutation rate limit |
+| `INTERNAL_API_KEY` | — | Shared secret for `GET /internal/users/:userId/roles` (fail-closed when unset) |
 
 ## Running
 
